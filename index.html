@@ -735,6 +735,91 @@
     .hidden {
       display: none !important;
     }
+
+    /* Footer */
+    .app-footer {
+      margin-top: 10px;
+      padding: 16px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      text-align: center;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+    }
+
+    .footer-love {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .author-link {
+      color: var(--primary);
+      text-decoration: none;
+      font-weight: 700;
+      transition: color 0.2s ease;
+    }
+
+    .author-link:hover {
+      color: var(--accent);
+      text-decoration: underline;
+    }
+
+    .footer-links {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .social-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 20px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--card-border);
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-decoration: none;
+      transition: all 0.2s ease;
+    }
+
+    .social-link:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      transform: translateY(-2px);
+    }
+
+    .social-link.facebook:hover {
+      border-color: #1877f2;
+      color: #1877f2;
+      box-shadow: 0 4px 12px rgba(24, 119, 242, 0.25);
+    }
+
+    .social-link.instagram:hover {
+      border-color: #e4405f;
+      color: #e4405f;
+      box-shadow: 0 4px 12px rgba(228, 64, 95, 0.25);
+    }
+
+    .social-link.portfolio:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+      box-shadow: 0 4px 12px var(--primary-glow);
+    }
   </style>
 </head>
 <body>
@@ -980,6 +1065,27 @@
       <input type="text" id="setting-stun-input" class="pin-input" style="font-size:0.85rem; font-family:inherit; text-align:left; letter-spacing:normal;" value="stun:stun.l.google.com:19302" placeholder="stun:stun.l.google.com:19302" />
       <button class="action-btn secondary" onclick="saveCustomSTUN()">Save STUN Config</button>
     </div>
+
+    <!-- APP FOOTER -->
+    <footer class="app-footer">
+      <div class="footer-love">
+        Love from <a href="https://avishek-sarker.web.app/" target="_blank" rel="noopener noreferrer" class="author-link">Avishek Sarkar</a> ❤️
+      </div>
+      <div class="footer-links">
+        <a href="https://www.facebook.com/2visarkar" target="_blank" rel="noopener noreferrer" class="social-link facebook" title="Facebook Profile">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+          Facebook
+        </a>
+        <a href="https://www.instagram.com/avisheksarkar218?igsh=NHEzZ2J5bm5lMzVu" target="_blank" rel="noopener noreferrer" class="social-link instagram" title="Instagram Profile">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>
+          Instagram
+        </a>
+        <a href="https://avishek-sarker.web.app/" target="_blank" rel="noopener noreferrer" class="social-link portfolio" title="Portfolio Website">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          Portfolio
+        </a>
+      </div>
+    </footer>
 
   </div>
 
