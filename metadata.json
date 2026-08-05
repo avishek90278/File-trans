@@ -1,0 +1,6 @@
+{
+  "name": "P2P File Transfer",
+  "description": "Blazing-fast P2P file transfer over WebRTC without a backend server.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
