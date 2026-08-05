@@ -1270,6 +1270,24 @@
     let lastReceivedFileObj = null;
     let currentPreviewBlob = null;
     let currentPreviewFilename = '';
+    let currentPreviewObjectUrl = null;
+    let wakeLockObj = null;
+
+    // Screen Wake Lock API for uninterrupted mobile hotspot transfers
+    async function requestWakeLock() {
+      try {
+        if ('wakeLock' in navigator && !wakeLockObj) {
+          wakeLockObj = await navigator.wakeLock.request('screen');
+        }
+      } catch(e){}
+    }
+
+    function releaseWakeLock() {
+      if (wakeLockObj) {
+        try { wakeLockObj.release(); } catch(e){}
+        wakeLockObj = null;
+      }
+    }
 
     // Load Saved Settings & History on Init
     try {
@@ -1277,8 +1295,13 @@
       if (saved) appSettings = Object.assign(appSettings, JSON.parse(saved));
     } catch(e){}
 
-    // Media File Previewer (Feature 2)
+    // Media File Previewer (Feature 2 with Memory Leak Fix)
     function openFilePreview(fileOrBlob, filename, mimeType) {
+      if (currentPreviewObjectUrl) {
+        URL.revokeObjectURL(currentPreviewObjectUrl);
+        currentPreviewObjectUrl = null;
+      }
+
       currentPreviewBlob = fileOrBlob;
       currentPreviewFilename = filename || 'Preview File';
       
@@ -1288,7 +1311,8 @@
       const container = document.getElementById('preview-content-area');
       container.innerHTML = '<div style="color:var(--text-muted); font-size:0.85rem;">Generating media preview...</div>';
 
-      const url = URL.createObjectURL(fileOrBlob);
+      currentPreviewObjectUrl = URL.createObjectURL(fileOrBlob);
+      const url = currentPreviewObjectUrl;
       const mime = mimeType || fileOrBlob.type || '';
 
       if (mime.startsWith('image/')) {
@@ -1320,6 +1344,10 @@
 
     function closeFilePreview() {
       document.getElementById('media-preview-modal').classList.remove('active');
+      if (currentPreviewObjectUrl) {
+        URL.revokeObjectURL(currentPreviewObjectUrl);
+        currentPreviewObjectUrl = null;
+      }
       const container = document.getElementById('preview-content-area');
       container.innerHTML = '';
     }
@@ -1673,12 +1701,25 @@
       isTransferPaused = false;
       transferStartTime = Date.now();
       playAudioTone('start');
+      requestWakeLock();
 
       const totalBatchSize = files.reduce((acc, f) => acc + f.size, 0);
       let totalSentBytes = 0;
 
+      conn.on('close', () => {
+        isTransferCancelled = true;
+        releaseWakeLock();
+        showToast('Connection closed by peer');
+      });
+
+      conn.on('error', (err) => {
+        isTransferCancelled = true;
+        releaseWakeLock();
+        showToast('Connection error during transfer');
+      });
+
       for (let i = 0; i < files.length; i++) {
-        if (isTransferCancelled) break;
+        if (isTransferCancelled || !conn || !conn.open) break;
 
         const file = files[i];
         const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
@@ -1706,7 +1747,7 @@
         }
 
         while (offset < file.size) {
-          if (isTransferCancelled) break;
+          if (isTransferCancelled || !conn || !conn.open) break;
 
           while (isTransferPaused) {
             await new Promise(r => setTimeout(r, 200));
@@ -1750,13 +1791,15 @@
           }
         }
 
-        if (!isTransferCancelled) {
+        if (!isTransferCancelled && conn && conn.open) {
           conn.send({ type: 'FILE_END', fileIndex: i });
           saveToHistory('sent', file.name, file.size, 'Completed');
         }
       }
 
-      if (!isTransferCancelled) {
+      releaseWakeLock();
+
+      if (!isTransferCancelled && conn && conn.open) {
         conn.send({ type: 'BATCH_END' });
         document.getElementById('sender-status-text').innerText = 'All files transferred!';
         playAudioTone('success');
@@ -1776,6 +1819,9 @@
     }
 
     function readSliceAsArrayBuffer(blobSlice) {
+      if (blobSlice.arrayBuffer) {
+        return blobSlice.arrayBuffer();
+      }
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = e => resolve(e.target.result);
@@ -1792,8 +1838,10 @@
         config: {
           iceServers: [
             { urls: appSettings.stunServer || 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' }
-          ]
+            { urls: 'stun:stun1.l.google.com:19302' },
+            { urls: 'stun:stun.cloudflare.com:3478' }
+          ],
+          iceCandidatePoolSize: 8
         }
       });
 
@@ -1809,6 +1857,7 @@
 
       currentPeer.on('error', (err) => {
         console.warn('Receiver PeerJS error:', err);
+        releaseWakeLock();
         if (err.type === 'peer-unavailable') {
           showToast('PIN not found or sender device is offline.');
           resetReceiver();
@@ -1829,6 +1878,7 @@
 
     function connectToSender(pin) {
       initReceiverPeer();
+      requestWakeLock();
 
       const targetPeerId = `airshare-p2p-${pin}`;
       document.getElementById('receiver-input-section').classList.add('hidden');
@@ -1838,6 +1888,13 @@
       const conn = currentPeer.connect(targetPeerId, { reliable: true });
       activeConn = conn;
 
+      let connTimeout = setTimeout(() => {
+        if (activeConn && !activeConn.open) {
+          showToast('Connection timeout. Check sender PIN or Hotspot.');
+          resetReceiver();
+        }
+      }, 15000);
+
       let receivedChunks = [];
       let totalReceivedBytes = 0;
       let currentFileReceivedBytes = 0;
@@ -1846,8 +1903,21 @@
       transferStartTime = Date.now();
 
       conn.on('open', () => {
+        clearTimeout(connTimeout);
         document.getElementById('receiver-status-text').innerText = 'Requesting transfer permission...';
         conn.send({ type: 'REQUEST_TRANSFER' });
+      });
+
+      conn.on('close', () => {
+        releaseWakeLock();
+        clearTimeout(connTimeout);
+      });
+
+      conn.on('error', () => {
+        releaseWakeLock();
+        clearTimeout(connTimeout);
+        showToast('Receiver connection error.');
+        resetReceiver();
       });
 
       conn.on('data', (data) => {
@@ -1939,6 +2009,7 @@
     }
 
     function resetReceiver() {
+      releaseWakeLock();
       document.getElementById('receiver-input-section').classList.remove('hidden');
       document.getElementById('receiver-progress-box').classList.add('hidden');
       document.getElementById('receiver-complete-card').classList.add('hidden');
@@ -1949,6 +2020,7 @@
 
     function cancelTransfer() {
       isTransferCancelled = true;
+      releaseWakeLock();
       if (activeConn) activeConn.close();
       activeConn = null;
       showToast('Transfer cancelled.');
