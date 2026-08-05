@@ -917,6 +917,10 @@
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
         Text/Clip
       </button>
+      <button class="tab-btn" id="tab-offline" onclick="switchTab('offline')">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+        Hotspot Host
+      </button>
       <button class="tab-btn" id="tab-history" onclick="switchTab('history')">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         History
@@ -938,6 +942,10 @@
           <div class="drop-title">Select or Drag Multiple Files</div>
           <div class="drop-sub">Transfer directly over local peer-to-peer connection</div>
         </div>
+      </div>
+
+      <div style="font-size:0.78rem; color:var(--text-muted); margin-top:8px; margin-bottom:4px; text-align:center;">
+        📶 No internet? <a href="javascript:void(0)" style="color:var(--primary); font-weight:600; text-decoration:underline;" onclick="switchTab('offline')">Use Local Hotspot Server Mode</a>
       </div>
 
       <!-- Selected Batch Files Queue -->
@@ -1060,6 +1068,98 @@
       <div style="display:flex; gap:8px;">
         <button class="action-btn secondary" onclick="copyReceivedText()">Copy Text</button>
         <button class="action-btn secondary" onclick="clearReceivedText()">Clear</button>
+      </div>
+    </div>
+
+    <!-- OFFLINE HOTSPOT HOST TAB -->
+    <div id="view-offline" class="card hidden">
+      <div style="display:flex; align-items:center; gap:10px; margin-bottom:12px;">
+        <div class="drop-icon" style="background:rgba(16, 185, 129, 0.12); color:#10b981; width:42px; height:42px; border-radius:10px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+          <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+        </div>
+        <div>
+          <div class="drop-title" style="margin:0; font-size:1.05rem;">Local Hotspot Server & Offline Sharing</div>
+          <div class="drop-sub">Share files & host app with 0 KB mobile data or internet</div>
+        </div>
+      </div>
+
+      <!-- Interactive Hotspot QR & IP Link Generator -->
+      <div class="pin-display-box" style="margin-bottom:16px;">
+        <div class="pin-label">Local Hotspot Host Server Address</div>
+        
+        <div style="display:flex; gap:8px; width:100%; margin-top:8px;">
+          <input type="text" id="hotspot-ip-input" class="pin-input" style="font-size:0.95rem; text-align:left; letter-spacing:normal; flex:2;" value="192.168.43.1" placeholder="192.168.43.1" oninput="updateHotspotQR()" />
+          <input type="text" id="hotspot-port-input" class="pin-input" style="font-size:0.95rem; text-align:center; letter-spacing:normal; flex:1;" value="3000" placeholder="3000" oninput="updateHotspotQR()" />
+        </div>
+
+        <!-- Quick Presets -->
+        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; justify-content:center;">
+          <button class="action-btn secondary" style="width:auto; padding:4px 8px; font-size:0.75rem;" onclick="setHotspotPreset('192.168.43.1')">📱 Android Hotspot (192.168.43.1)</button>
+          <button class="action-btn secondary" style="width:auto; padding:4px 8px; font-size:0.75rem;" onclick="setHotspotPreset('172.20.10.1')">🍏 iPhone Hotspot (172.20.10.1)</button>
+          <button class="action-btn secondary" style="width:auto; padding:4px 8px; font-size:0.75rem;" onclick="setHotspotPreset('192.168.1.100')">📶 Home Wi-Fi (192.168.1.100)</button>
+        </div>
+
+        <!-- Hotspot QR Box -->
+        <div class="qr-container" id="hotspot-qr-box" style="margin-top:12px;"></div>
+
+        <div style="font-family:monospace; font-weight:700; color:var(--primary); font-size:1.1rem; margin-top:8px; word-break:break-all;" id="hotspot-formatted-url">
+          http://192.168.43.1:3000
+        </div>
+
+        <div style="display:flex; gap:8px; width:100%; margin-top:10px;">
+          <button class="action-btn secondary" onclick="copyHotspotURL()">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            Copy Hotspot Link
+          </button>
+          <button class="action-btn secondary" onclick="switchTab('receive'); setTimeout(openQRScanner, 100);">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            Scan QR Code
+          </button>
+        </div>
+      </div>
+
+      <!-- Offline Setup Instructions Guide -->
+      <div class="divider">How to Connect with Zero Internet</div>
+
+      <div style="display:flex; flex-direction:column; gap:12px;">
+        
+        <!-- Option A -->
+        <div style="background:rgba(255,255,255,0.02); border:1px solid var(--card-border); padding:12px; border-radius:12px;">
+          <div style="font-weight:700; color:#10b981; margin-bottom:4px; font-size:0.9rem;">
+            ⚡ Option 1: Chrome Home Screen Shortcut / Offline PWA (Easiest)
+          </div>
+          <div style="font-size:0.83rem; color:var(--text-muted); line-height:1.5;">
+            1️⃣ Open this web app once while online and tap <b>"Save App Shortcut"</b> or Chrome menu → <i>Add to Home screen</i>.<br>
+            2️⃣ Turn on your phone's <b>Portable Hotspot</b> (no mobile data or internet required).<br>
+            3️⃣ Connect your friend's phone to your Hotspot Wi-Fi network.<br>
+            4️⃣ Both open the saved AirShare shortcut. Enter the 5-digit PIN or scan the QR code to transfer files over local Wi-Fi at 20-50 MB/s!
+          </div>
+        </div>
+
+        <!-- Option B -->
+        <div style="background:rgba(255,255,255,0.02); border:1px solid var(--card-border); padding:12px; border-radius:12px;">
+          <div style="font-weight:700; color:#3b82f6; margin-bottom:4px; font-size:0.9rem;">
+            🌐 Option 2: Local Hotspot Host Server (HTTP Server / Termux)
+          </div>
+          <div style="font-size:0.83rem; color:var(--text-muted); line-height:1.5;">
+            1️⃣ Turn on <b>Portable Hotspot</b> on your phone.<br>
+            2️⃣ Host a local web server app on your phone (e.g. using a free app like <i>HTTP Server</i> or <i>Termux</i> on Android running on port 3000).<br>
+            3️⃣ Your friend connects to your Hotspot Wi-Fi, scans your Hotspot QR Code above or types <code>http://192.168.43.1:3000</code> in Chrome.<br>
+            4️⃣ The app loads directly from your phone's local server with zero internet usage!
+          </div>
+        </div>
+
+      </div>
+
+      <!-- PWA Offline Status Card -->
+      <div style="margin-top:16px; padding:12px; background:rgba(99, 102, 241, 0.08); border:1px solid rgba(99, 102, 241, 0.2); border-radius:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div>
+          <div style="font-weight:600; font-size:0.88rem;">Offline Cache Readiness</div>
+          <div style="font-size:0.78rem; color:var(--text-muted);" id="pwa-offline-status-text">Service Worker active & static assets cached</div>
+        </div>
+        <button class="action-btn" style="width:auto; padding:6px 14px; font-size:0.8rem;" onclick="promptPWAInstall()">
+          Save App Shortcut
+        </button>
       </div>
     </div>
 
@@ -1446,7 +1546,7 @@
 
     // Tab Switching
     function switchTab(tab) {
-      const tabs = ['send', 'receive', 'text', 'history', 'settings'];
+      const tabs = ['send', 'receive', 'text', 'offline', 'history', 'settings'];
       tabs.forEach(t => {
         const btn = document.getElementById(`tab-${t}`);
         const view = document.getElementById(`view-${t}`);
@@ -1456,8 +1556,62 @@
 
       if (tab === 'receive' && !currentPeer) {
         initReceiverPeer();
+      } else if (tab === 'offline') {
+        updateHotspotQR();
       } else if (tab === 'history') {
         renderHistoryLog();
+      }
+    }
+
+    // Local Hotspot Server & QR Generator
+    let hotspotQrObj = null;
+
+    function updateHotspotQR() {
+      const ipInput = document.getElementById('hotspot-ip-input');
+      const portInput = document.getElementById('hotspot-port-input');
+      if (!ipInput || !portInput) return;
+
+      const ip = ipInput.value.trim() || '192.168.43.1';
+      const port = portInput.value.trim() || '3000';
+      const url = `http://${ip}:${port}`;
+
+      const formattedEl = document.getElementById('hotspot-formatted-url');
+      if (formattedEl) formattedEl.innerText = url;
+
+      const box = document.getElementById('hotspot-qr-box');
+      if (box) {
+        box.innerHTML = '';
+        if (window.QRCode) {
+          try {
+            hotspotQrObj = new QRCode(box, {
+              text: url,
+              width: 160,
+              height: 160,
+              colorDark: "#ffffff",
+              colorLight: "#0f172a",
+              correctLevel: QRCode.CorrectLevel.M
+            });
+          } catch(e) {
+            console.warn('Hotspot QR generation warning:', e);
+          }
+        }
+      }
+    }
+
+    function setHotspotPreset(ip) {
+      const ipInput = document.getElementById('hotspot-ip-input');
+      if (ipInput) {
+        ipInput.value = ip;
+        updateHotspotQR();
+        showToast(`Hotspot IP preset set to ${ip}`);
+      }
+    }
+
+    function copyHotspotURL() {
+      const formattedEl = document.getElementById('hotspot-formatted-url');
+      if (formattedEl && formattedEl.innerText) {
+        navigator.clipboard.writeText(formattedEl.innerText);
+        showToast('Hotspot URL copied to clipboard!');
       }
     }
 
@@ -2154,28 +2308,50 @@
     // Camera QR Scanner Modal
     function openQRScanner() {
       document.getElementById('qr-modal').classList.add('active');
-      html5QrCodeScanner = new Html5Qrcode("reader");
-      html5QrCodeScanner.start(
-        { facingMode: "environment" },
-        { fps: 10, qrbox: { width: 220, height: 220 } },
-        (decodedText) => {
-          closeQRScanner();
-          handleScannedQRCode(decodedText);
-        },
-        () => {}
-      ).catch(() => {
-        showToast('Camera permission denied or unavailable');
+      if (html5QrCodeScanner) {
         closeQRScanner();
-      });
+      }
+      try {
+        html5QrCodeScanner = new Html5Qrcode("reader");
+        html5QrCodeScanner.start(
+          { facingMode: "environment" },
+          { fps: 10, qrbox: { width: 220, height: 220 } },
+          (decodedText) => {
+            closeQRScanner();
+            handleScannedQRCode(decodedText);
+          },
+          () => {}
+        ).catch((err) => {
+          console.warn('QR scanner failed to start:', err);
+          showToast('Camera permission denied or unavailable');
+          closeQRScanner();
+        });
+      } catch (err) {
+        console.warn('QR scanner init error:', err);
+        showToast('Camera error or unavailable');
+        closeQRScanner();
+      }
     }
 
     function closeQRScanner() {
       document.getElementById('qr-modal').classList.remove('active');
       if (html5QrCodeScanner) {
-        html5QrCodeScanner.stop().catch(() => {}).then(() => {
-          html5QrCodeScanner.clear();
-          html5QrCodeScanner = null;
-        });
+        const scanner = html5QrCodeScanner;
+        html5QrCodeScanner = null;
+        try {
+          if (scanner.isScanning) {
+            scanner.stop().then(() => {
+              try { scanner.clear(); } catch(e){}
+            }).catch((e) => {
+              console.warn('Scanner stop warning:', e);
+              try { scanner.clear(); } catch(e){}
+            });
+          } else {
+            try { scanner.clear(); } catch(e){}
+          }
+        } catch(e) {
+          console.warn('Scanner cleanup error:', e);
+        }
       }
     }
 
