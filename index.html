@@ -1243,7 +1243,7 @@
   <!-- WEBRTC & APPLICATION LOGIC -->
   <script>
     // Configuration & State Variables
-    const CHUNK_SIZE = 64 * 1024; // 64 KB per chunk
+    const CHUNK_SIZE = 256 * 1024; // 256 KB per chunk for high-speed local WebRTC streaming
     let currentPeer = null;
     let activeConn = null;
     let selectedFilesQueue = [];
@@ -1696,6 +1696,15 @@
         await new Promise(r => setTimeout(r, 100));
 
         let offset = 0;
+        let lastUiUpdate = 0;
+
+        // Configure bufferedAmountLowThreshold on WebRTC data channel if available
+        if (conn.dataChannel) {
+          try {
+            conn.dataChannel.bufferedAmountLowThreshold = 1024 * 1024; // 1 MB low mark
+          } catch(e) {}
+        }
+
         while (offset < file.size) {
           if (isTransferCancelled) break;
 
@@ -1703,28 +1712,42 @@
             await new Promise(r => setTimeout(r, 200));
           }
 
+          // High-performance backpressure handling
+          if (conn.dataChannel && conn.dataChannel.bufferedAmount > 8 * 1024 * 1024) {
+            await new Promise(resolve => {
+              const checkBuffer = () => {
+                if (!conn.dataChannel || conn.dataChannel.bufferedAmount <= 2 * 1024 * 1024) {
+                  resolve();
+                } else {
+                  setTimeout(checkBuffer, 10);
+                }
+              };
+              checkBuffer();
+            });
+          }
+
           const slice = file.slice(offset, offset + CHUNK_SIZE);
           const buffer = await readSliceAsArrayBuffer(slice);
-
-          while (conn.dataChannel && conn.dataChannel.bufferedAmount > 4 * 1024 * 1024) {
-            await new Promise(r => setTimeout(r, 20));
-          }
 
           conn.send(buffer);
           offset += buffer.byteLength;
           totalSentBytes += buffer.byteLength;
 
-          const percent = Math.min(100, Math.round((totalSentBytes / totalBatchSize) * 100));
-          const elapsedSec = (Date.now() - transferStartTime) / 1000;
-          const speed = elapsedSec > 0 ? totalSentBytes / elapsedSec : 0;
-          const eta = speed > 0 ? (totalBatchSize - totalSentBytes) / speed : 0;
+          const now = Date.now();
+          if (now - lastUiUpdate > 90 || offset >= file.size) {
+            lastUiUpdate = now;
+            const percent = Math.min(100, Math.round((totalSentBytes / totalBatchSize) * 100));
+            const elapsedSec = (now - transferStartTime) / 1000;
+            const speed = elapsedSec > 0 ? totalSentBytes / elapsedSec : 0;
+            const eta = speed > 0 ? (totalBatchSize - totalSentBytes) / speed : 0;
 
-          document.getElementById('sender-status-text').innerText = `Sending file ${i + 1} of ${files.length}...`;
-          document.getElementById('sender-percent').innerText = `${percent}%`;
-          document.getElementById('sender-progress-fill').style.width = `${percent}%`;
-          document.getElementById('sender-transferred').innerText = `${formatBytes(totalSentBytes)} / ${formatBytes(totalBatchSize)}`;
-          document.getElementById('sender-speed').innerText = `${formatBytes(speed)}/s`;
-          document.getElementById('sender-eta').innerText = `${formatTime(eta)} remaining`;
+            document.getElementById('sender-status-text').innerText = `Sending file ${i + 1} of ${files.length}...`;
+            document.getElementById('sender-percent').innerText = `${percent}%`;
+            document.getElementById('sender-progress-fill').style.width = `${percent}%`;
+            document.getElementById('sender-transferred').innerText = `${formatBytes(totalSentBytes)} / ${formatBytes(totalBatchSize)}`;
+            document.getElementById('sender-speed').innerText = `${formatBytes(speed)}/s`;
+            document.getElementById('sender-eta').innerText = `${formatTime(eta)} remaining`;
+          }
         }
 
         if (!isTransferCancelled) {
@@ -1817,7 +1840,9 @@
 
       let receivedChunks = [];
       let totalReceivedBytes = 0;
+      let currentFileReceivedBytes = 0;
       let currentFileMeta = null;
+      let lastReceiverUiUpdate = 0;
       transferStartTime = Date.now();
 
       conn.on('open', () => {
@@ -1841,6 +1866,7 @@
         } else if (data && data.type === 'METADATA') {
           currentFileMeta = data;
           receivedChunks = [];
+          currentFileReceivedBytes = 0;
           document.getElementById('receiver-status-text').innerText = `Receiving file ${data.fileIndex + 1} of ${data.totalFiles}: ${data.name}`;
         } else if (data && data.type === 'FILE_END') {
           if (currentFileMeta) {
@@ -1872,12 +1898,15 @@
         } else if (data instanceof ArrayBuffer || data.byteLength) {
           receivedChunks.push(data);
           totalReceivedBytes += data.byteLength;
+          currentFileReceivedBytes += data.byteLength;
 
-          if (currentFileMeta) {
-            const percent = Math.min(100, Math.round((receivedBytesInCurrentFile(receivedChunks) / currentFileMeta.size) * 100));
-            const elapsedSec = (Date.now() - transferStartTime) / 1000;
+          const now = Date.now();
+          if (currentFileMeta && (now - lastReceiverUiUpdate > 90 || currentFileReceivedBytes >= currentFileMeta.size)) {
+            lastReceiverUiUpdate = now;
+            const percent = Math.min(100, Math.round((currentFileReceivedBytes / currentFileMeta.size) * 100));
+            const elapsedSec = (now - transferStartTime) / 1000;
             const speed = elapsedSec > 0 ? totalReceivedBytes / elapsedSec : 0;
-            const eta = speed > 0 ? (currentFileMeta.size - receivedBytesInCurrentFile(receivedChunks)) / speed : 0;
+            const eta = speed > 0 ? (currentFileMeta.size - currentFileReceivedBytes) / speed : 0;
 
             document.getElementById('receiver-percent').innerText = `${percent}%`;
             document.getElementById('receiver-progress-fill').style.width = `${percent}%`;
