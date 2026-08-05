@@ -865,7 +865,8 @@
         config: {
           iceServers: [
             { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' }
+            { urls: 'stun:stun1.l.google.com:19302' },
+            { urls: 'stun:stun2.l.google.com:19302' }
           ]
         }
       });
@@ -875,18 +876,40 @@
         generateQRCode(senderPIN);
       });
 
+      // Handle signaling server disconnection gracefully
+      currentPeer.on('disconnected', () => {
+        console.log('PeerJS signaling server disconnected. Attempting automatic reconnection...');
+        if (currentPeer && !currentPeer.destroyed) {
+          setTimeout(() => {
+            if (currentPeer && !currentPeer.destroyed && currentPeer.disconnected) {
+              currentPeer.reconnect();
+            }
+          }, 1000);
+        }
+      });
+
       currentPeer.on('error', (err) => {
+        console.warn('PeerJS Sender Error:', err);
         if (err.type === 'unavailable-id') {
           // Retry with new PIN if collision occurs
           initSenderPeer();
+        } else if (err.type === 'peer-unavailable') {
+          showToast('Device not found or offline.');
+        } else if (err.type === 'disconnected' || (err.message && err.message.includes('Lost connection'))) {
+          if (currentPeer && !currentPeer.destroyed) {
+            currentPeer.reconnect();
+          }
         } else {
-          showToast('Peer connection notice: ' + err.type);
+          showToast('Peer Notice: ' + (err.type || err.message));
         }
       });
 
       currentPeer.on('connection', (conn) => {
         activeConn = conn;
         conn.on('data', (data) => handleSenderIncomingMessage(data, conn));
+        conn.on('error', (err) => {
+          console.warn('Sender connection error:', err);
+        });
       });
     }
 
@@ -1028,14 +1051,40 @@
 
     // RECEIVER PEER & DOWNLOAD LOGIC
     function initReceiverPeer() {
-      if (currentPeer) return;
+      if (currentPeer && !currentPeer.destroyed) return;
       currentPeer = new Peer({
         debug: 1,
         config: {
           iceServers: [
             { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' }
+            { urls: 'stun:stun1.l.google.com:19302' },
+            { urls: 'stun:stun2.l.google.com:19302' }
           ]
+        }
+      });
+
+      currentPeer.on('disconnected', () => {
+        console.log('Receiver peer disconnected from signaling server. Reconnecting...');
+        if (currentPeer && !currentPeer.destroyed) {
+          setTimeout(() => {
+            if (currentPeer && !currentPeer.destroyed && currentPeer.disconnected) {
+              currentPeer.reconnect();
+            }
+          }, 1000);
+        }
+      });
+
+      currentPeer.on('error', (err) => {
+        console.warn('PeerJS Receiver Error:', err);
+        if (err.type === 'peer-unavailable') {
+          showToast('PIN not found or sender device is offline.');
+          resetReceiver();
+        } else if (err.type === 'disconnected' || (err.message && err.message.includes('Lost connection'))) {
+          if (currentPeer && !currentPeer.destroyed) {
+            currentPeer.reconnect();
+          }
+        } else {
+          showToast('Notice: ' + (err.type || err.message));
         }
       });
     }
