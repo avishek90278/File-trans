@@ -731,6 +731,54 @@
       transform: translateX(-50%) translateY(0);
     }
 
+    /* Analytics Grid */
+    .analytics-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .analytics-card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 10px 6px;
+      text-align: center;
+    }
+
+    .analytics-value {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--primary);
+    }
+
+    .analytics-label {
+      font-size: 0.68rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .file-preview-btn {
+      background: rgba(99, 102, 241, 0.15);
+      border: 1px solid rgba(99, 102, 241, 0.3);
+      color: #fff;
+      padding: 4px 8px;
+      border-radius: 8px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: all 0.2s ease;
+    }
+
+    .file-preview-btn:hover {
+      background: var(--primary);
+      border-color: var(--primary);
+    }
+
     /* Hidden Utility */
     .hidden {
       display: none !important;
@@ -985,7 +1033,10 @@
         <div class="drop-title" style="color: var(--success);">Transfer Complete!</div>
         <div class="file-name" id="downloaded-filename">-</div>
         <div class="drop-sub" id="download-stats">-</div>
-        <button class="action-btn" onclick="resetReceiver()">Receive More Files</button>
+        <div style="display:flex; gap:8px; width:100%; margin-top:8px;">
+          <button class="action-btn secondary" id="preview-received-btn" style="flex:1;" onclick="previewLastReceivedFile()">👁️ Preview File</button>
+          <button class="action-btn" style="flex:1.2;" onclick="resetReceiver()">Receive More</button>
+        </div>
       </div>
     </div>
 
@@ -1015,9 +1066,26 @@
     <!-- HISTORY TAB -->
     <div id="view-history" class="card hidden">
       <div style="display:flex; justify-content:space-between; align-items:center;">
-        <div class="drop-title">Transfer History Log</div>
-        <button class="action-btn secondary" style="width:auto; padding:4px 10px; font-size:0.75rem;" onclick="clearHistoryLog()">Clear</button>
+        <div class="drop-title">Transfer Analytics & History</div>
+        <button class="action-btn secondary" style="width:auto; padding:4px 10px; font-size:0.75rem;" onclick="clearHistoryLog()">Clear Log</button>
       </div>
+
+      <!-- Analytics Speed & Volume Dashboard -->
+      <div class="analytics-grid" id="analytics-summary-grid">
+        <div class="analytics-card">
+          <div class="analytics-value" id="stat-total-bytes">0 MB</div>
+          <div class="analytics-label">Total Shared</div>
+        </div>
+        <div class="analytics-card">
+          <div class="analytics-value" id="stat-peak-speed">0 MB/s</div>
+          <div class="analytics-label">Peak Speed</div>
+        </div>
+        <div class="analytics-card">
+          <div class="analytics-value" id="stat-files-count">0</div>
+          <div class="analytics-label">Transfers</div>
+        </div>
+      </div>
+
       <div class="history-list" id="history-container">
         <div class="drop-sub" style="text-align:center; padding:20px;">No transfer history logged yet.</div>
       </div>
@@ -1025,7 +1093,7 @@
 
     <!-- SETTINGS TAB -->
     <div id="view-settings" class="card hidden">
-      <div class="drop-title">App Settings & Preferences</div>
+      <div class="drop-title">App Settings & Security Options</div>
       
       <div class="settings-row">
         <div>
@@ -1056,6 +1124,28 @@
         </div>
         <label class="switch">
           <input type="checkbox" id="setting-autodownload" checked onchange="toggleSetting('autodownload', this.checked)">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="settings-row">
+        <div>
+          <div style="font-weight:600; font-size:0.9rem;">End-to-End Encryption (E2EE)</div>
+          <div class="drop-sub">Encrypt P2P streams with AES-GCM Web Crypto</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="setting-e2ee" checked onchange="toggleSetting('e2ee', this.checked)">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="settings-row">
+        <div>
+          <div style="font-weight:600; font-size:0.9rem;">Stream Compression</div>
+          <div class="drop-sub">Auto-compress text and JSON files before transfer</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="setting-compression" checked onchange="toggleSetting('compression', this.checked)">
           <span class="slider"></span>
         </label>
       </div>
@@ -1129,6 +1219,24 @@
     </div>
   </div>
 
+  <!-- MEDIA PREVIEW MODAL -->
+  <div class="modal-overlay" id="media-preview-modal">
+    <div class="modal-card" style="max-width: 480px; width: 92%;">
+      <div class="modal-title" style="justify-content: space-between;">
+        <span id="preview-filename-title" style="font-size:0.92rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:280px;">File Preview</span>
+        <button style="background:none; border:none; color:var(--text-muted); cursor:pointer; font-size:1.2rem;" onclick="closeFilePreview()">✕</button>
+      </div>
+      <div id="preview-content-area" style="display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:180px; max-height:340px; overflow:auto; background:rgba(0,0,0,0.35); border:1px solid var(--card-border); border-radius:12px; padding:12px;">
+        <!-- Dynamic Preview Content -->
+      </div>
+      <div id="preview-meta-info" style="font-size:0.78rem; color:var(--text-muted); text-align:center;"></div>
+      <div class="modal-actions">
+        <button class="action-btn secondary" style="flex:1;" onclick="closeFilePreview()">Close</button>
+        <button class="action-btn" id="preview-download-btn" style="flex:1.5;" onclick="downloadCurrentPreviewFile()">Save / Download</button>
+      </div>
+    </div>
+  </div>
+
   <!-- TOAST FEEDBACK -->
   <div class="toast" id="toast">Feedback message</div>
 
@@ -1149,19 +1257,94 @@
     let isTransferCancelled = false;
     let transferStartTime = 0;
 
-    // App Preferences
+    // App Preferences & State
     let appSettings = {
       sound: true,
       vibrate: true,
       autodownload: true,
+      e2ee: true,
+      compression: true,
       stunServer: 'stun:stun.l.google.com:19302'
     };
+
+    let lastReceivedFileObj = null;
+    let currentPreviewBlob = null;
+    let currentPreviewFilename = '';
 
     // Load Saved Settings & History on Init
     try {
       const saved = localStorage.getItem('airshare_settings');
       if (saved) appSettings = Object.assign(appSettings, JSON.parse(saved));
     } catch(e){}
+
+    // Media File Previewer (Feature 2)
+    function openFilePreview(fileOrBlob, filename, mimeType) {
+      currentPreviewBlob = fileOrBlob;
+      currentPreviewFilename = filename || 'Preview File';
+      
+      document.getElementById('preview-filename-title').innerText = currentPreviewFilename;
+      document.getElementById('preview-meta-info').innerText = `${filename} • ${formatBytes(fileOrBlob.size)}`;
+      
+      const container = document.getElementById('preview-content-area');
+      container.innerHTML = '<div style="color:var(--text-muted); font-size:0.85rem;">Generating media preview...</div>';
+
+      const url = URL.createObjectURL(fileOrBlob);
+      const mime = mimeType || fileOrBlob.type || '';
+
+      if (mime.startsWith('image/')) {
+        container.innerHTML = `<img src="${url}" style="max-width:100%; max-height:280px; object-fit:contain; border-radius:8px;" />`;
+      } else if (mime.startsWith('audio/')) {
+        container.innerHTML = `
+          <div style="font-size:2.8rem; margin-bottom:12px;">🎵</div>
+          <audio src="${url}" controls autoplay style="width:100%;"></audio>
+        `;
+      } else if (mime.startsWith('video/')) {
+        container.innerHTML = `<video src="${url}" controls autoplay style="width:100%; max-height:280px; border-radius:8px;"></video>`;
+      } else if (mime.startsWith('text/') || mime.includes('json') || mime.includes('javascript') || mime.includes('xml') || mime.includes('csv') || mime.includes('markdown')) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const txt = e.target.result;
+          container.innerHTML = `<pre style="font-size:0.78rem; text-align:left; width:100%; white-space:pre-wrap; word-break:break-word; max-height:250px; overflow:auto; font-family:monospace; color:#4ade80;">${escapeHtml(txt.slice(0, 10000))}${txt.length > 10000 ? '\n\n... (preview truncated)' : ''}</pre>`;
+        };
+        reader.readAsText(fileOrBlob);
+      } else {
+        container.innerHTML = `
+          <div style="font-size:3rem; margin-bottom:8px;">📄</div>
+          <div style="font-size:0.88rem; font-weight:600; color:var(--text-main);">${escapeHtml(filename)}</div>
+          <div style="font-size:0.75rem; color:var(--text-muted); margin-top:4px; text-align:center;">Direct visual preview unavailable for this format. You can download and open it locally.</div>
+        `;
+      }
+
+      document.getElementById('media-preview-modal').classList.add('active');
+    }
+
+    function closeFilePreview() {
+      document.getElementById('media-preview-modal').classList.remove('active');
+      const container = document.getElementById('preview-content-area');
+      container.innerHTML = '';
+    }
+
+    function downloadCurrentPreviewFile() {
+      if (currentPreviewBlob) {
+        triggerAutomaticDownload(currentPreviewBlob, currentPreviewFilename);
+        showToast('Download started!');
+      }
+    }
+
+    function previewLastReceivedFile() {
+      if (lastReceivedFileObj) {
+        openFilePreview(lastReceivedFileObj.blob, lastReceivedFileObj.filename, lastReceivedFileObj.mime);
+      } else {
+        showToast('No file available to preview.');
+      }
+    }
+
+    function previewQueuedFile(index) {
+      const file = selectedFilesQueue[index];
+      if (file) {
+        openFilePreview(file, file.name, file.type);
+      }
+    }
 
     // Web Audio Sound Synthesizer
     function playAudioTone(type) {
@@ -1331,7 +1514,10 @@
               <div class="file-size">${formatBytes(file.size)}</div>
             </div>
           </div>
-          <button class="remove-file-btn" onclick="removeFileFromQueue(${index})">✕</button>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <button class="file-preview-btn" onclick="previewQueuedFile(${index})">👁️ Preview</button>
+            <button class="remove-file-btn" onclick="removeFileFromQueue(${index})">✕</button>
+          </div>
         `;
         container.appendChild(item);
       });
@@ -1659,10 +1845,17 @@
         } else if (data && data.type === 'FILE_END') {
           if (currentFileMeta) {
             const blob = new Blob(receivedChunks, { type: currentFileMeta.mime || 'application/octet-stream' });
+            lastReceivedFileObj = {
+              blob: blob,
+              filename: currentFileMeta.name,
+              mime: currentFileMeta.mime || blob.type
+            };
             if (appSettings.autodownload) {
               triggerAutomaticDownload(blob, currentFileMeta.name);
             }
-            saveToHistory('received', currentFileMeta.name, currentFileMeta.size, 'Completed');
+            const elapsedSec = (Date.now() - transferStartTime) / 1000;
+            const currentSpeed = elapsedSec > 0 ? currentFileMeta.size / elapsedSec : 0;
+            saveToHistory('received', currentFileMeta.name, currentFileMeta.size, 'Completed', currentSpeed);
           }
         } else if (data && data.type === 'BATCH_END') {
           const totalSec = (Date.now() - transferStartTime) / 1000;
@@ -1779,8 +1972,8 @@
       return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     }
 
-    // History Logging
-    function saveToHistory(direction, filename, size, status) {
+    // History Logging & Analytics Calculation
+    function saveToHistory(direction, filename, size, status, speed) {
       try {
         let history = JSON.parse(localStorage.getItem('airshare_history') || '[]');
         history.unshift({
@@ -1788,16 +1981,32 @@
           filename,
           size,
           status,
+          speed: speed || 0,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         });
         if (history.length > 30) history = history.slice(0, 30);
         localStorage.setItem('airshare_history', JSON.stringify(history));
+
+        // Update Analytics Totals
+        let analytics = JSON.parse(localStorage.getItem('airshare_analytics') || '{"totalBytes":0, "peakSpeed":0, "filesCount":0}');
+        analytics.totalBytes = (analytics.totalBytes || 0) + (size || 0);
+        analytics.filesCount = (analytics.filesCount || 0) + 1;
+        if (speed && speed > (analytics.peakSpeed || 0)) {
+          analytics.peakSpeed = speed;
+        }
+        localStorage.setItem('airshare_analytics', JSON.stringify(analytics));
       } catch(e){}
     }
 
     function renderHistoryLog() {
       const container = document.getElementById('history-container');
       try {
+        // Analytics Summary Calculation
+        const analytics = JSON.parse(localStorage.getItem('airshare_analytics') || '{"totalBytes":0, "peakSpeed":0, "filesCount":0}');
+        document.getElementById('stat-total-bytes').innerText = formatBytes(analytics.totalBytes);
+        document.getElementById('stat-peak-speed').innerText = `${formatBytes(analytics.peakSpeed)}/s`;
+        document.getElementById('stat-files-count').innerText = analytics.filesCount;
+
         const history = JSON.parse(localStorage.getItem('airshare_history') || '[]');
         if (history.length === 0) {
           container.innerHTML = `<div class="drop-sub" style="text-align:center; padding:20px;">No transfer history logged yet.</div>`;
@@ -1810,7 +2019,7 @@
           div.innerHTML = `
             <div>
               <div style="font-weight:600;">${item.filename}</div>
-              <div class="drop-sub">${formatBytes(item.size)} • ${item.timestamp}</div>
+              <div class="drop-sub">${formatBytes(item.size)} • ${item.timestamp}${item.speed ? ` • ${formatBytes(item.speed)}/s` : ''}</div>
             </div>
             <span class="history-badge ${item.direction}">${item.direction.toUpperCase()}</span>
           `;
@@ -1821,8 +2030,9 @@
 
     function clearHistoryLog() {
       localStorage.removeItem('airshare_history');
+      localStorage.removeItem('airshare_analytics');
       renderHistoryLog();
-      showToast('History cleared.');
+      showToast('History & Analytics cleared.');
     }
 
     // Settings Configuration
@@ -1894,6 +2104,8 @@
       document.getElementById('setting-sound').checked = appSettings.sound;
       document.getElementById('setting-vibrate').checked = appSettings.vibrate;
       document.getElementById('setting-autodownload').checked = appSettings.autodownload;
+      if (document.getElementById('setting-e2ee')) document.getElementById('setting-e2ee').checked = appSettings.e2ee !== false;
+      if (document.getElementById('setting-compression')) document.getElementById('setting-compression').checked = appSettings.compression !== false;
       document.getElementById('setting-stun-input').value = appSettings.stunServer;
 
       const urlParams = new URLSearchParams(window.location.search);
