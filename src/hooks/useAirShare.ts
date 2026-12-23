@@ -7,6 +7,7 @@ import type {
   ControlMessage,
   HistoryEntry,
   LocalServerInfo,
+  NearbyPeerInfo,
   OfflineSdpState,
   PeerProgress,
   PendingTransferRequest,
@@ -65,8 +66,10 @@ import {
   resolveTransport,
   startLocalWsHost,
   startPeerJsHost,
+  startPresenceChannel,
   type HostHandle,
   type PeerChannel,
+  type PresenceHandle,
 } from '../transport/signaling.ts';
 
 const CHUNK_SIZE = 64 * 1024; // 64 KB — universally safe across Chromium/Firefox/Safari SCTP
@@ -159,6 +162,9 @@ export interface UseAirShareResult {
 
   // Connected peers & transfer controls
   peers: ConnectedPeerInfo[];
+  nearbyPeers: NearbyPeerInfo[];
+  speedHistory: number[];
+  activeSpeed: number;
   pendingRequests: PendingTransferRequest[];
   acceptRequest: (peerId: string) => void;
   declineRequest: (peerId: string) => void;
@@ -222,6 +228,9 @@ export function useAirShare(): UseAirShareResult {
   const [roomStatus, setRoomStatus] = useState<'idle' | 'starting' | 'ready' | 'error'>('idle');
   const [roomError, setRoomError] = useState<string | null>(null);
   const [peers, setPeers] = useState<ConnectedPeerInfo[]>([]);
+  const [nearbyPeers, setNearbyPeers] = useState<NearbyPeerInfo[]>([]);
+  const [speedHistory, setSpeedHistory] = useState<number[]>(() => Array(32).fill(0));
+  const [activeSpeed, setActiveSpeed] = useState<number>(0);
   const [pendingRequests, setPendingRequests] = useState<PendingTransferRequest[]>([]);
   const [receivedFiles, setReceivedFiles] = useState<ReceivedFileRecord[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -236,6 +245,7 @@ export function useAirShare(): UseAirShareResult {
     remotePayload: '',
   });
 
+  const presenceRef = useRef<PresenceHandle | null>(null);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const queueRef = useRef(queue);
@@ -325,9 +335,63 @@ export function useAirShare(): UseAirShareResult {
     document.documentElement.setAttribute('data-theme', settings.theme);
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', settings.theme === 'light' ? '#f8fafc' : '#0c111d');
+      metaTheme.setAttribute('content', settings.theme === 'light' ? '#eef2f7' : '#05080f');
     }
   }, [settings.theme]);
+
+  // Live LAN Mesh Radar presence when local server signaling is available
+  useEffect(() => {
+    if (!localServerInfo.available && !settings.localSignalingUrl.trim()) {
+      setNearbyPeers([]);
+      return;
+    }
+    if (settings.transportMode === 'peerjs' || settings.transportMode === 'offline-sdp') {
+      return;
+    }
+    const wsUrl = deriveWsUrl(settings.localSignalingUrl);
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+    const deviceKind = /iPad|Tablet/i.test(ua)
+      ? 'tablet'
+      : /iPhone|Android|Mobile/i.test(ua)
+        ? 'phone'
+        : 'desktop';
+
+    const handle = startPresenceChannel({
+      wsUrl,
+      nickname: settings.nickname,
+      deviceKind,
+      roomPin: senderPin,
+      onNearbyPeers: (list) => setNearbyPeers(list),
+    });
+    presenceRef.current = handle;
+    return () => {
+      handle.destroy();
+      presenceRef.current = null;
+    };
+  }, [localServerInfo.available, settings.localSignalingUrl, settings.transportMode]);
+
+  useEffect(() => {
+    presenceRef.current?.update(settings.nickname, senderPin);
+  }, [settings.nickname, senderPin]);
+
+  // Smooth 400ms live throughput waveform sampler
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      let sum = 0;
+      sessionsRef.current.forEach((s) => {
+        if (s.state === 'transferring' && s.progress?.speed) {
+          sum += s.progress.speed;
+        }
+      });
+      setActiveSpeed(sum);
+      setSpeedHistory((prev) => {
+        const last = prev[prev.length - 1] || 0;
+        if (sum === 0 && last === 0 && prev.every((v) => v === 0)) return prev;
+        return [...prev.slice(1), sum];
+      });
+    }, 400);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // Probe local hotspot signaling server & network listeners
   useEffect(() => {
@@ -1671,6 +1735,9 @@ export function useAirShare(): UseAirShareResult {
     startHostRoom,
     stopHostRoom,
     peers,
+    nearbyPeers,
+    speedHistory,
+    activeSpeed,
     pendingRequests,
     acceptRequest,
     declineRequest,

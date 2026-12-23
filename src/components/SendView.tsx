@@ -2,7 +2,6 @@ import { useRef, useState } from 'react';
 import {
   Copy,
   Eye,
-  File as FileIcon,
   FolderPlus,
   Lock,
   Pause,
@@ -26,6 +25,9 @@ import type {
 } from '../types.ts';
 import { extractDroppedFiles, formatBytes, formatTime } from '../utils/format.ts';
 import { QrCode } from './QrCode.tsx';
+import { FileThumb } from './FileThumb.tsx';
+import { PinDigits } from './PinSlots.tsx';
+import { RadialProgress } from './RadialProgress.tsx';
 
 interface SendViewProps {
   queue: QueuedFile[];
@@ -91,17 +93,25 @@ export function SendView({
     if (e.target.files && e.target.files.length > 0) {
       onAddFiles(Array.from(e.target.files));
     }
-    // Always reset so selecting the exact same file again fires onChange
     e.target.value = '';
   };
 
   const handleDrop = async (e: React.DragEvent) => {
     e.preventDefault();
+    e.stopPropagation();
     setDragOver(false);
     const items = await extractDroppedFiles(e.dataTransfer);
     if (items.length > 0) {
       onAddQueuedFiles(items);
     }
+  };
+
+  const handlePointerMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * 100;
+    const y = ((e.clientY - rect.top) / rect.height) * 100;
+    e.currentTarget.style.setProperty('--mx', `${x.toFixed(1)}%`);
+    e.currentTarget.style.setProperty('--my', `${y.toFixed(1)}%`);
   };
 
   const openQueuePreview = (index: number) => {
@@ -144,6 +154,7 @@ export function SendView({
       {queue.length === 0 ? (
         <div
           className={`drop-zone ${dragOver ? 'dragover' : ''}`}
+          onMouseMove={handlePointerMove}
           onDragOver={(e) => {
             e.preventDefault();
             setDragOver(true);
@@ -152,19 +163,19 @@ export function SendView({
           onDrop={(e) => void handleDrop(e)}
           onClick={() => fileInputRef.current?.click()}
         >
-          <div className="drop-icon">
+          <div className="portal-orb" aria-hidden="true">
             <Upload size={26} />
           </div>
-          <div className="drop-title">Drop files or entire folders here</div>
+          <div className="drop-title">Drop files or folders to beam</div>
           <div className="drop-sub">
-            Direct peer-to-peer WebRTC transfer with AES-256-GCM E2EE &amp; SHA-256 checks
+            Zero-server WebRTC transfer with AES-256-GCM encryption, gzip streaming, and SHA-256 integrity checks.
           </div>
           <div className="drop-actions" onClick={(e) => e.stopPropagation()}>
             <button type="button" className="btn btn-sm" onClick={() => fileInputRef.current?.click()}>
               <Plus size={15} /> Select Files
             </button>
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => folderInputRef.current?.click()}>
-              <FolderPlus size={15} /> Select Folder
+              <FolderPlus size={15} /> Add Folder
             </button>
             <button type="button" className="btn btn-secondary btn-sm" onClick={onStartRoom}>
               <Radio size={15} /> Start Room (Chat Only)
@@ -174,6 +185,7 @@ export function SendView({
       ) : (
         <div
           className={`drop-zone compact ${dragOver ? 'dragover' : ''}`}
+          onMouseMove={handlePointerMove}
           onDragOver={(e) => {
             e.preventDefault();
             setDragOver(true);
@@ -182,10 +194,10 @@ export function SendView({
           onDrop={(e) => void handleDrop(e)}
         >
           <div>
-            <div className="drop-title tabular">
-              Queue ({queue.length} file{queue.length === 1 ? '' : 's'} &bull; {formatBytes(totalQueueSize)})
+            <div className="drop-title tabular" style={{ fontSize: '1rem' }}>
+              Queue &bull; {queue.length} file{queue.length === 1 ? '' : 's'} ({formatBytes(totalQueueSize)})
             </div>
-            <div className="drop-sub">Drop more files or folders anytime</div>
+            <div className="drop-sub">Drop additional files or folders anywhere</div>
           </div>
           <div className="drop-actions" style={{ marginTop: 0 }}>
             <button type="button" className="btn btn-sm" onClick={() => fileInputRef.current?.click()}>
@@ -206,9 +218,7 @@ export function SendView({
           {queue.map((item, idx) => (
             <div key={item.id} className="file-item">
               <div className="file-item-left">
-                <div className="file-icon">
-                  <FileIcon size={16} />
-                </div>
+                <FileThumb fileOrBlob={item.file} name={item.name} mime={item.type} />
                 <div className="file-meta">
                   <div className="file-name" title={item.relativePath}>
                     {item.relativePath}
@@ -228,7 +238,7 @@ export function SendView({
                 <button
                   type="button"
                   className="icon-btn"
-                  style={{ width: 30, height: 30 }}
+                  style={{ width: 32, height: 32 }}
                   onClick={() => onRemoveFile(idx)}
                   aria-label={`Remove ${item.name}`}
                 >
@@ -240,9 +250,9 @@ export function SendView({
         </div>
       )}
 
-      {/* Room & Transport Controls */}
+      {/* Room & Transport Quick Bar */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: '0.8rem', cursor: 'pointer' }}>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: '0.8rem', cursor: 'pointer', color: 'var(--text-secondary)' }}>
           <input
             type="checkbox"
             checked={settings.roomMode}
@@ -256,7 +266,7 @@ export function SendView({
             <WifiOff size={13} /> Offline QR Pair
           </button>
           <button type="button" className="btn btn-secondary btn-sm" onClick={onGoHotspot}>
-            Hotspot Guide
+            Hotspot Hub
           </button>
         </div>
       </div>
@@ -284,17 +294,17 @@ export function SendView({
         </div>
       )}
 
-      {/* Host PIN & QR Section */}
+      {/* Optical Host PIN & Viewfinder QR */}
       {(senderPin || roomStatus === 'starting') && (
         <div className="pin-panel">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
-            <span className="pin-label">Share 5-Digit PIN or QR Code</span>
-            <span className="badge badge-primary">
-              {activeTransport === 'local-ws' ? 'Local Hotspot WS' : activeTransport === 'offline-sdp' ? 'Offline SDP' : 'PeerJS Cloud'}
+            <span className="pin-label">Broadcast PIN or Optical QR</span>
+            <span className="badge badge-primary mono">
+              {activeTransport === 'local-ws' ? 'LOCAL WS' : activeTransport === 'offline-sdp' ? 'OFFLINE SDP' : 'PEERJS CLOUD'}
             </span>
           </div>
 
-          <div className="pin-code tabular">{senderPin || '•••••'}</div>
+          <PinDigits pin={senderPin} onClick={() => senderPin && onCopy(senderPin, 'PIN')} />
 
           {deepLink && <QrCode value={deepLink} size={156} label={`QR code for PIN ${senderPin}`} />}
 
@@ -323,13 +333,13 @@ export function SendView({
             {roomStatus === 'starting'
               ? 'Opening signaling room...'
               : senderPeers.length > 0
-                ? `${senderPeers.length} peer${senderPeers.length === 1 ? '' : 's'} connected in room`
+                ? `${senderPeers.length} peer${senderPeers.length === 1 ? '' : 's'} linked in room`
                 : 'Waiting for receiver(s) to connect...'}
           </div>
         </div>
       )}
 
-      {/* Connected Receiver Peers & Dual Progress */}
+      {/* Connected Receiver Peers & Radial + Dual Progress */}
       {senderPeers.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div className="divider">Connected Peers ({senderPeers.length})</div>
@@ -354,40 +364,46 @@ export function SendView({
                 </div>
 
                 {p && (
-                  <div className="progress-stack">
-                    <div>
-                      <div className="progress-label-row tabular">
-                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '72%' }}>
-                          File {p.fileIndex + 1}/{p.totalFiles}: {p.fileName}
-                        </span>
-                        <strong>{filePct}%</strong>
-                      </div>
-                      <div className="progress-track">
-                        <div className="progress-fill" style={{ width: `${filePct}%` }} />
-                      </div>
-                    </div>
-
-                    {p.totalFiles > 1 && (
+                  <div className="peer-progress-wrap">
+                    <RadialProgress
+                      percent={p.totalFiles > 1 ? batchPct : filePct}
+                      tone={peer.state === 'completed' ? 'success' : 'primary'}
+                    />
+                    <div className="progress-stack">
                       <div>
                         <div className="progress-label-row tabular">
-                          <span>Overall Batch</span>
-                          <strong>{batchPct}%</strong>
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '76%' }}>
+                            File {p.fileIndex + 1}/{p.totalFiles}: {p.fileName}
+                          </span>
+                          <strong>{filePct}%</strong>
                         </div>
-                        <div className="progress-track batch">
-                          <div className="progress-fill secondary" style={{ width: `${batchPct}%` }} />
+                        <div className="progress-track">
+                          <div className="progress-fill" style={{ width: `${filePct}%` }} />
                         </div>
                       </div>
-                    )}
 
-                    <div className="progress-stats-row tabular">
-                      <span>{formatBytes(p.speed)}/s</span>
-                      <span>
-                        {formatBytes(p.totalBytes)} / {formatBytes(p.totalSize)}
-                      </span>
-                      <span>{peer.state === 'completed' ? 'Done' : `${formatTime(p.eta)} left`}</span>
-                      {p.savedBytes > 0 && (
-                        <span style={{ color: 'var(--success)' }}>Saved {formatBytes(p.savedBytes)}</span>
+                      {p.totalFiles > 1 && (
+                        <div>
+                          <div className="progress-label-row tabular">
+                            <span>Overall Batch</span>
+                            <strong>{batchPct}%</strong>
+                          </div>
+                          <div className="progress-track batch">
+                            <div className="progress-fill secondary" style={{ width: `${batchPct}%` }} />
+                          </div>
+                        </div>
                       )}
+
+                      <div className="progress-stats-row tabular">
+                        <span>{formatBytes(p.speed)}/s</span>
+                        <span>
+                          {formatBytes(p.totalBytes)} / {formatBytes(p.totalSize)}
+                        </span>
+                        <span>{peer.state === 'completed' ? 'Done' : `${formatTime(p.eta)} left`}</span>
+                        {p.savedBytes > 0 && (
+                          <span style={{ color: 'var(--success)' }}>-{formatBytes(p.savedBytes)}</span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 )}

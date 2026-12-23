@@ -65,11 +65,30 @@ const wss = new WebSocketServer({ server, path: '/ws' });
 const hostsByPin = new Map();
 /** @type {Map<string, import('ws').WebSocket>} peerId -> socket */
 const socketsById = new Map();
+/** @type {Map<string, { clientId: string, clientKey: string, nickname: string, deviceKind: string, roomPin: string | null }>} */
+const presenceById = new Map();
 let nextClientSeq = 1;
 
 function sendJson(ws, payload) {
   if (ws && ws.readyState === ws.OPEN) {
     ws.send(JSON.stringify(payload));
+  }
+}
+
+function broadcastNearbyPeers() {
+  const all = Array.from(presenceById.values());
+  for (const [id, ws] of socketsById.entries()) {
+    if (ws.readyState === ws.OPEN) {
+      const selfKey = presenceById.get(id)?.clientKey || id;
+      const seenKeys = new Set();
+      const peers = all.filter((p) => {
+        if (p.clientId === id || p.clientKey === selfKey) return false;
+        if (seenKeys.has(p.clientKey)) return false;
+        seenKeys.add(p.clientKey);
+        return true;
+      });
+      sendJson(ws, { type: 'nearby-peers', peers });
+    }
   }
 }
 
@@ -80,12 +99,27 @@ wss.on('connection', (ws) => {
   socketsById.set(clientId, ws);
 
   sendJson(ws, { type: 'welcome', clientId });
+  sendJson(ws, {
+    type: 'nearby-peers',
+    peers: Array.from(presenceById.values()).filter((p) => p.clientId !== clientId),
+  });
 
   ws.on('message', (raw) => {
     let msg;
     try {
       msg = JSON.parse(String(raw));
     } catch {
+      return;
+    }
+
+    if (msg.type === 'presence') {
+      const nickname = String(msg.nickname || 'AirShare Device').slice(0, 32);
+      const deviceKind = String(msg.deviceKind || 'device').slice(0, 16);
+      const clientKey = String(msg.clientKey || clientId).slice(0, 64);
+      const roomPin =
+        msg.roomPin && /^\d{5}$/.test(String(msg.roomPin)) ? String(msg.roomPin) : null;
+      presenceById.set(clientId, { clientId, clientKey, nickname, deviceKind, roomPin });
+      broadcastNearbyPeers();
       return;
     }
 
@@ -104,6 +138,11 @@ wss.on('connection', (ws) => {
       }
       hostedPin = pin;
       hostsByPin.set(pin, ws);
+      const existing = presenceById.get(clientId);
+      if (existing) {
+        existing.roomPin = pin;
+        broadcastNearbyPeers();
+      }
       sendJson(ws, { type: 'registered', pin, clientId });
       return;
     }
@@ -139,8 +178,12 @@ wss.on('connection', (ws) => {
 
   ws.on('close', () => {
     socketsById.delete(clientId);
+    const hadPresence = presenceById.delete(clientId);
     if (hostedPin && hostsByPin.get(hostedPin) === ws) {
       hostsByPin.delete(hostedPin);
+    }
+    if (hadPresence) {
+      broadcastNearbyPeers();
     }
   });
 });

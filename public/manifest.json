@@ -4,8 +4,8 @@
   "description": "Fast encrypted P2P file, folder, and chat transfer over WebRTC with offline hotspot support.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0b101b",
-  "theme_color": "#2f5be7",
+  "background_color": "#05080f",
+  "theme_color": "#0ea5e9",
   "orientation": "any",
   "icons": [
     {

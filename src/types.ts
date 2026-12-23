@@ -149,6 +149,13 @@ export interface LocalServerInfo {
   recommendedUrl: string;
 }
 
+export interface NearbyPeerInfo {
+  clientId: string;
+  nickname: string;
+  deviceKind: string;
+  roomPin: string | null;
+}
+
 export interface TransferResumeEntry {
   fileId: string;
   fileName: string;

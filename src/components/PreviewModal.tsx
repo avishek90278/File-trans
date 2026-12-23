@@ -100,7 +100,7 @@ export function PreviewModal({ target, onIndexChange, onClose }: PreviewModalPro
 
           {(category === 'archive' || category === 'other') && (
             <div style={{ textAlign: 'center', padding: 24 }}>
-              <FileText size={44} style={{ color: 'var(--primary)', marginBottom: 10 }} />
+              <FileText size={44} style={{ color: 'var(--accent)', marginBottom: 10 }} />
               <div style={{ fontWeight: 600, marginBottom: 4 }}>{item.name}</div>
               <div className="section-sub">
                 Inline preview is not available for this format. Save the file to open it locally.

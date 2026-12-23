@@ -16,7 +16,7 @@ export function SecurityModal({ request, onAccept, onDecline }: SecurityModalPro
       <div className="modal-card">
         <div className="modal-header">
           <div className="modal-title">
-            <ShieldCheck size={20} style={{ color: 'var(--primary)' }} />
+            <ShieldCheck size={20} style={{ color: 'var(--accent)' }} />
             <span>Confirm Transfer Request</span>
           </div>
           <button

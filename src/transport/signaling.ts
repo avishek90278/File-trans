@@ -622,3 +622,89 @@ export async function acceptOfflineOffer(
   const payload = await encodeSdpPayload(pc.localDescription);
   return { payload, pc, channel };
 }
+
+export interface PresenceHandle {
+  update: (nickname: string, roomPin: string | null) => void;
+  destroy: () => void;
+}
+
+export function startPresenceChannel(params: {
+  wsUrl: string;
+  nickname: string;
+  deviceKind: string;
+  roomPin: string | null;
+  onNearbyPeers: (peers: Array<{ clientId: string; nickname: string; deviceKind: string; roomPin: string | null }>) => void;
+}): PresenceHandle {
+  let destroyed = false;
+  let ws: WebSocket | null = null;
+  let currentNickname = params.nickname;
+  let currentPin = params.roomPin;
+  const clientKey = (() => {
+    try {
+      const existing = sessionStorage.getItem('airshare_client_key');
+      if (existing) return existing;
+      const fresh =
+        typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      sessionStorage.setItem('airshare_client_key', fresh);
+      return fresh;
+    } catch {
+      return `tab-${Date.now().toString(36)}`;
+    }
+  })();
+
+  const sendPresence = () => {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(
+        JSON.stringify({
+          type: 'presence',
+          clientKey,
+          nickname: currentNickname,
+          deviceKind: params.deviceKind,
+          roomPin: currentPin,
+        })
+      );
+    }
+  };
+
+  try {
+    ws = new WebSocket(params.wsUrl);
+    ws.addEventListener('open', () => {
+      if (!destroyed) sendPresence();
+    });
+    ws.addEventListener('message', (ev) => {
+      if (destroyed) return;
+      try {
+        const msg = JSON.parse(String(ev.data)) as { type?: string; peers?: Array<{ clientId: string; nickname: string; deviceKind: string; roomPin: string | null }> };
+        if (msg.type === 'nearby-peers' && Array.isArray(msg.peers)) {
+          params.onNearbyPeers(msg.peers);
+        }
+      } catch {
+        // Ignore malformed
+      }
+    });
+    ws.addEventListener('error', () => {
+      // Quietly ignore presence socket failure behind strict proxies
+    });
+  } catch {
+    // Ignore unsupported WS construction
+  }
+
+  return {
+    update: (nickname: string, roomPin: string | null) => {
+      currentNickname = nickname;
+      currentPin = roomPin;
+      sendPresence();
+    },
+    destroy: () => {
+      destroyed = true;
+      try {
+        ws?.close();
+      } catch {
+        // Ignore
+      }
+    },
+  };
+}
+

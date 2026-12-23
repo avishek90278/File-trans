@@ -130,7 +130,7 @@ export function HotspotView({
 
         <QrCode value={formattedUrl} size={172} label={`QR code for ${formattedUrl}`} />
 
-        <div className="mono" style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--primary)', wordBreak: 'break-all' }}>
+        <div className="mono" style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--accent)', wordBreak: 'break-all' }}>
           {formattedUrl}
         </div>
 
@@ -158,7 +158,7 @@ export function HotspotView({
       </div>
 
       <div className="sub-panel">
-        <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--primary)' }}>
+        <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--accent)' }}>
           2. Built-in Local Signaling Server (Termux / Laptop)
         </div>
         <ol className="guide-steps">

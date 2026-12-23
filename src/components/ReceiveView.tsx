@@ -22,6 +22,9 @@ import type {
   TransferResumeEntry,
 } from '../types.ts';
 import { formatBytes, formatTime } from '../utils/format.ts';
+import { FileThumb } from './FileThumb.tsx';
+import { PinOtpInput } from './PinSlots.tsx';
+import { RadialProgress } from './RadialProgress.tsx';
 
 interface ReceiveViewProps {
   initialPin?: string;
@@ -94,35 +97,23 @@ export function ReceiveView({
 
   return (
     <section className="card" aria-label="Receive files">
-      <div className="field">
-        <label className="field-label" htmlFor="receiver-pin-field">
-          Enter Sender 5-Digit PIN
-        </label>
-        <input
-          id="receiver-pin-field"
-          type="text"
-          inputMode="numeric"
-          maxLength={5}
-          placeholder="12345"
-          className="input pin-input tabular"
+      <div className="pin-panel" style={{ padding: '24px 18px' }}>
+        <div className="pin-label">Enter Sender 5-Digit PIN</div>
+        <PinOtpInput
           value={pin}
-          onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 5))}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && pin.length === 5) {
-              onConnectByPin(pin);
-            }
-          }}
+          onChange={setPin}
+          onComplete={(completePin) => onConnectByPin(completePin)}
         />
+        <div className="section-sub">Paste a PIN or AirShare share link directly into any slot.</div>
+        <button
+          type="button"
+          className="btn btn-full"
+          disabled={pin.length !== 5}
+          onClick={() => onConnectByPin(pin)}
+        >
+          Connect &amp; Receive <ArrowRight size={16} />
+        </button>
       </div>
-
-      <button
-        type="button"
-        className="btn btn-full"
-        disabled={pin.length !== 5}
-        onClick={() => onConnectByPin(pin)}
-      >
-        Connect &amp; Receive <ArrowRight size={16} />
-      </button>
 
       <div className="divider">OR</div>
 
@@ -206,40 +197,46 @@ export function ReceiveView({
             </div>
 
             {p ? (
-              <div className="progress-stack">
-                <div>
-                  <div className="progress-label-row tabular">
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '72%' }}>
-                      File {p.fileIndex + 1}/{p.totalFiles}: {p.fileName}
-                    </span>
-                    <strong>{filePct}%</strong>
-                  </div>
-                  <div className="progress-track">
-                    <div className="progress-fill" style={{ width: `${filePct}%` }} />
-                  </div>
-                </div>
-
-                {p.totalFiles > 1 && (
+              <div className="peer-progress-wrap">
+                <RadialProgress
+                  percent={p.totalFiles > 1 ? batchPct : filePct}
+                  tone={peer.state === 'completed' ? 'success' : 'primary'}
+                />
+                <div className="progress-stack">
                   <div>
                     <div className="progress-label-row tabular">
-                      <span>Overall Batch</span>
-                      <strong>{batchPct}%</strong>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '76%' }}>
+                        File {p.fileIndex + 1}/{p.totalFiles}: {p.fileName}
+                      </span>
+                      <strong>{filePct}%</strong>
                     </div>
-                    <div className="progress-track batch">
-                      <div className="progress-fill secondary" style={{ width: `${batchPct}%` }} />
+                    <div className="progress-track">
+                      <div className="progress-fill" style={{ width: `${filePct}%` }} />
                     </div>
                   </div>
-                )}
 
-                <div className="progress-stats-row tabular">
-                  <span>{formatBytes(p.speed)}/s</span>
-                  <span>
-                    {formatBytes(p.totalBytes)} / {formatBytes(p.totalSize)}
-                  </span>
-                  <span>{peer.state === 'completed' ? 'Done' : `${formatTime(p.eta)} left`}</span>
-                  {p.savedBytes > 0 && (
-                    <span style={{ color: 'var(--success)' }}>Saved {formatBytes(p.savedBytes)}</span>
+                  {p.totalFiles > 1 && (
+                    <div>
+                      <div className="progress-label-row tabular">
+                        <span>Overall Batch</span>
+                        <strong>{batchPct}%</strong>
+                      </div>
+                      <div className="progress-track batch">
+                        <div className="progress-fill secondary" style={{ width: `${batchPct}%` }} />
+                      </div>
+                    </div>
                   )}
+
+                  <div className="progress-stats-row tabular">
+                    <span>{formatBytes(p.speed)}/s</span>
+                    <span>
+                      {formatBytes(p.totalBytes)} / {formatBytes(p.totalSize)}
+                    </span>
+                    <span>{peer.state === 'completed' ? 'Done' : `${formatTime(p.eta)} left`}</span>
+                    {p.savedBytes > 0 && (
+                      <span style={{ color: 'var(--success)' }}>-{formatBytes(p.savedBytes)}</span>
+                    )}
+                  </div>
                 </div>
               </div>
             ) : (
@@ -268,7 +265,7 @@ export function ReceiveView({
       {receivedFiles.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div className="section-header">
-            <div className="section-title" style={{ fontSize: '0.92rem' }}>
+            <div className="section-title" style={{ fontSize: '0.96rem' }}>
               Received Files ({receivedFiles.length})
             </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -287,9 +284,7 @@ export function ReceiveView({
             {receivedFiles.map((file, idx) => (
               <div key={file.id} className="file-item">
                 <div className="file-item-left">
-                  <div className="file-icon" style={{ background: 'var(--success-soft)', color: 'var(--success)' }}>
-                    <CheckCircle2 size={16} />
-                  </div>
+                  <FileThumb fileOrBlob={file.blob} name={file.name} mime={file.type} />
                   <div className="file-meta">
                     <div className="file-name" title={file.relativePath}>
                       {file.relativePath}
